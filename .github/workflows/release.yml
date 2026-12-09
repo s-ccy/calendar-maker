@@ -1,0 +1,110 @@
+name: Build standalone releases
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONNOUSERSITE: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: calendar-maker-windows
+            asset: calendar-maker-windows.exe
+            strip: ''
+          - os: macos-latest
+            name: calendar-maker-macos
+            asset: calendar-maker-macos
+            strip: '--strip'
+          - os: ubuntu-latest
+            name: calendar-maker-linux
+            asset: calendar-maker-linux
+            strip: '--strip'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and release Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.5'
+          python-version: '3.12'
+          enable-cache: false
+
+      - name: Install locked dependencies
+        run: uv sync --frozen
+
+      - name: Test source
+        run: uv run --frozen python -m unittest discover -s tests -p test_starred_days.py -v
+
+      - name: Build native one-file executable
+        run: >-
+          uv run --frozen python -m PyInstaller
+          --onefile --noconfirm --clean --noupx --optimize 1
+          --name ${{ matrix.name }}
+          --specpath build
+          --paths src
+          --collect-data calendar_maker
+          --collect-data chinese_converter
+          ${{ matrix.strip }}
+          src/calendar_maker/__main__.py
+
+      - name: Test standalone executable outside the checkout
+        env:
+          CALENDAR_MAKER_EXECUTABLE: ${{ github.workspace }}/dist/${{ matrix.asset }}
+        run: uv run --frozen python -m unittest discover -s tests -p test_standalone.py -v
+
+      - name: Upload tested executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Download all tested executables
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: calendar-maker-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create release and attach executables
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/calendar-maker-windows.exe
+            dist/calendar-maker-macos
+            dist/calendar-maker-linux

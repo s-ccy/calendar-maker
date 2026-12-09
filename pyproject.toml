@@ -1,0 +1,28 @@
+[project]
+name = "calendar-maker"
+version = "0.1.0"
+description = "A tool that generates bilingual (Traditional Chinese / English) printable wall calendar PDF with Hong Kong, UK and Chinese holidays"
+readme = "README.md"
+authors = [
+    { name = "Samuel Chan", email = "samuelcychan@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "chinese-converter>=1.1.1",
+    "cnlunar>=0.2.5",
+    "html2image>=2.0.7",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+calendar-maker = "calendar_maker:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.22.3",
+]
